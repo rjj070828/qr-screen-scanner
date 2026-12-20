@@ -1,0 +1,44 @@
+网页版部署 + 绑定自己域名（不需要买服务器）
+=================================================
+
+【为什么没有服务器也能上域名】
+本项目是纯静态单页（HTML + JS），没有后端、不连数据库，
+所有运算都在访问者自己的浏览器里完成。所以只需要「放文件的地方」，
+不需要能跑程序的云服务器。
+
+【方案一：GitHub Pages（免费，本仓库直接就能用）】
+1. 本仓库 Settings → Pages → Source 选 Deploy from a branch
+   → 分支 main / 目录 /(root) → Save
+2. 等 1~2 分钟，先用 用户名.github.io/qr-screen-scanner 验证
+3. 绑定自己的域名：
+   · 仓库根目录新建文件名就叫 CNAME（无后缀），只写一行你的域名，
+     例如 qr.example.com；根域名就写 example.com
+   · 域名服务商控制台加记录：
+       子域名 qr    CNAME → 用户名.github.io.
+       根域名 @     A     → 185.199.108.153
+                            → 185.199.109.153
+                            → 185.199.110.153
+                            → 185.199.111.153
+4. Settings → Pages → Custom domain 填域名 → Save，勾 Enforce HTTPS
+   （证书由 GitHub 免费签发，几分钟生效）
+
+【方案二：Cloudflare Pages（国内打开通常更稳）】
+Workers & Pages → Create → Pages → 上传资源，把 index.html 拖进去；
+项目 → Custom domains 添加域名，按提示加一条 CNAME，HTTPS 默认开。
+
+【方案三：Vercel / Netlify（最省事）】
+拖拽上传 → 得到 xxx.vercel.app → Settings 里 Add Domain → 按提示加 CNAME。
+
+【关键：备案】
+- 解析到 GitHub / Cloudflare / Vercel 等境外节点：不需要 ICP 备案。
+- 解析到阿里云 OSS、腾讯云 COS 等国内节点：必须备案，否则域名会被拦。
+
+【为什么必须 HTTPS（或本地 file://）】
+浏览器的屏幕共享 API（getDisplayMedia）只在安全上下文可用：
+https:// 域名可以，file:// 本地文件可以，http:// 明文域名不行。
+
+【绑定后自检】
+1. 地址栏有锁形图标（证书有效）
+2. 点「开始采集」能弹出选择窗口
+3. 选「整个屏幕」后左侧画面实时动
+4. 桌面开个二维码，右侧 1~2 秒内出结果
