@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>桌面二维码实时识别器</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;overflow:hidden;background:#0b1220;color:#e7eefb;
+ font:14px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+#bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 14px;
+ background:#0d1626;border-bottom:1px solid #22314a}
+#bar b{font-size:15px}
+.mut{color:#8ea3c2;font-size:12px}
+.sp{flex:1}
+button{font:inherit;font-size:12.5px;padding:6px 12px;border-radius:8px;cursor:pointer;
+ border:1px solid #22314a;background:#16233a;color:#e7eefb}
+button:hover:not(:disabled){border-color:#3ea6ff}
+button:disabled{opacity:.4;cursor:not-allowed}
+.pri{background:linear-gradient(135deg,#2f8ff0,#4f6dff);border:0;font-weight:600}
+select{font:inherit;font-size:12px;background:#16233a;color:#e7eefb;
+ border:1px solid #22314a;border-radius:7px;padding:5px 7px}
+label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-size:12px;color:#8ea3c2}
+input[type=checkbox]{accent-color:#3ea6ff}
+#main{display:grid;grid-template-columns:3fr 1fr;height:calc(100% - 54px)}
+#left{position:relative;background:#05080f;overflow:hidden}
+#v{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#05080f}
+#ph{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;
+ align-items:center;justify-content:center;text-align:center;color:#8ea3c2;padding:24px}
+#ph div{font-size:40px}
+#ph p{margin:0;max-width:420px;font-size:13px;line-height:1.8}
+#inf{position:absolute;top:10px;right:10px;display:none;padding:5px 9px;border-radius:8px;
+ background:rgba(5,10,20,.75);border:1px solid #22314a;font-size:11.5px;
+ color:#b9cbe6;font-variant-numeric:tabular-nums;line-height:1.6}
+#live{position:absolute;top:10px;left:10px;display:none;align-items:center;gap:6px;
+ padding:4px 10px;border-radius:20px;background:rgba(5,10,20,.75);
+ border:1px solid #22314a;font-size:12px}
+#live i{width:7px;height:7px;border-radius:50%;background:#ff5c5c;animation:b 1.2s infinite}
+@keyframes b{50%{opacity:.25}}
+#flash{position:absolute;inset:0;pointer-events:none;transition:box-shadow .3s;
+ box-shadow:inset 0 0 0 0 rgba(47,209,139,0)}
+#flash.on{box-shadow:inset 0 0 0 4px #2fd18b,inset 0 0 60px rgba(47,209,139,.2)}
+#tools{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;align-items:center;
+ flex-wrap:wrap;padding:8px 12px;font-size:12px;color:#8ea3c2;
+ background:linear-gradient(to top,rgba(4,8,15,.95),transparent)}
+#right{display:flex;flex-direction:column;min-width:260px;background:#0f1a2d;
+ border-left:1px solid #22314a}
+.hd{display:flex;justify-content:space-between;align-items:center;padding:10px 13px;
+ border-bottom:1px solid #22314a;font-size:12px;color:#8ea3c2;font-weight:600}
+#cnt{color:#3ea6ff;font-weight:400}
+#cur{padding:12px 13px;border-bottom:1px solid #22314a;font-size:13px;line-height:1.6}
+#cur .tip{color:#5f7291;text-align:center;font-size:12.5px;padding:14px 0}
+.badge{display:inline-block;font-size:11px;padding:2px 9px;border-radius:20px;margin-bottom:8px;
+ background:rgba(47,209,139,.13);color:#2fd18b;border:1px solid rgba(47,209,139,.3)}
+.k{font-size:10.5px;color:#6f83a3;margin-top:7px;letter-spacing:.5px}
+.val{background:#0d1729;border:1px solid #22314a;border-radius:7px;padding:6px 8px;
+ word-break:break-all;max-height:120px;overflow:auto;font-size:12.5px}
+#hist{flex:1;overflow:auto;padding:6px 10px}
+.it{border:1px solid #22314a;border-radius:9px;padding:7px 9px;margin-bottom:7px;
+ cursor:pointer;background:#101b2e}
+.it:hover{border-color:#35507a}
+.it .t{display:flex;justify-content:space-between;font-size:10.5px;color:#6f83a3}
+.it .t s{color:#2fd18b;text-decoration:none}
+.it .c{font-size:12px;color:#cddcf3;margin-top:3px;word-break:break-all;
+ display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ft{display:flex;gap:7px;padding:8px 10px;border-top:1px solid #22314a}
+.ft button{flex:1;padding:6px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,16px);
+ background:#152741;border:1px solid #2c4570;padding:9px 16px;border-radius:10px;
+ font-size:13px;opacity:0;pointer-events:none;transition:.25s}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media(max-width:820px){#main{grid-template-columns:1fr;grid-template-rows:3fr 2fr}}
+</style>
+</head>
+<body>
+<div id="bar">
+  <b>▣ 桌面二维码实时识别器</b>
+  <span class="mut">屏幕实时同步 · 自动解码</span>
+  <span class="sp"></span>
+  <span class="mut">帧率 <b id="fps" style="color:#e7eefb">0</b> · 识别 <b id="hits" style="color:#e7eefb">0</b> · <b id="stt" style="color:#e7eefb">待启动</b></span>
+  <button class="pri" id="go">▶ 开始采集</button>
+  <button id="stop" disabled>■ 停止</button>
+  <button id="up">上传图片</button>
+  <input type="file" id="file" accept="image/*" hidden>
+</div>
+
+<div id="main">
+  <div id="left">
+    <video id="v" autoplay muted playsinline></video>
+    <div id="flash"></div>
+    <div id="live"><i></i>实时同步中</div>
+    <div id="inf"></div>
+    <div id="ph">
+      <div>🖥️</div>
+      <p><b>点右上「开始采集」</b><br>在弹窗选「整个屏幕」或某个窗口，画面会实时同步到这里；桌面上出现二维码，右侧立刻显示解析内容。</p>
+      <p style="font-size:12px;color:#5f7291">需 Chrome / Edge 打开；停止共享在浏览器底部分享条上点。</p>
+    </div>
+    <div id="tools">
+      <label><input type="checkbox" id="auto" checked>连续扫描</label>
+      <span>间隔</span>
+      <select id="gap"><option value="100">0.1 秒</option><option value="250" selected>0.25 秒</option><option value="500">0.5 秒</option><option value="1000">1 秒</option></select>
+      <span>区域</span>
+      <select id="reg"><option value="1" selected>整屏</option><option value=".7">中央 70%</option><option value=".5">中央 50%</option><option value=".35">中央 35%</option></select>
+      <label><input type="checkbox" id="sharp">锐化</label>
+      <label><input type="checkbox" id="beep" checked>提示音</label>
+      <button id="snap" style="padding:4px 10px">抓一帧</button>
+      <button id="full" style="padding:4px 10px">全屏</button>
+      <span class="sp"></span>
+      <span id="eng">引擎：检测中…</span>
+    </div>
+  </div>
+
+  <div id="right">
+    <div class="hd"><span>识别解析内容</span><span id="cnt">0 条</span></div>
+    <div id="cur"><div class="tip">暂无识别结果<br>识别成功后此处显示内容与解析字段</div></div>
+    <div id="hist"></div>
+    <div class="ft"><button id="clr">清空</button><button id="exp">导出记录</button></div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const v = $('#v'), cv = document.createElement('canvas');
+const cx = cv.getContext('2d', { willReadFrequently: true });
+const S = { run: 0, det: null, jq: 0, busy: 0, last: 0, hits: 0, hist: [], seen: new Map(),
+            fc: 0, t0: 0, start: 0, fps: 0, cur: '' };
+
+/* ---------- 引擎 ---------- */
+const load = src => new Promise((ok, no) => {
+  const s = document.createElement('script');
+  s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s);
+});
+
+(async () => {
+  try {
+    if ('BarcodeDetector' in window) {
+      const f = await BarcodeDetector.getSupportedFormats();
+      if (f.includes('qr_code')) S.det = new BarcodeDetector({ formats: ['qr_code'] });
+    }
+  } catch (e) {}
+  if (!S.det) {
+    try { await load('https://fastly.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js');
+          S.jq = typeof jsQR === 'function'; } catch (e) {}
+  }
+  $('#eng').textContent = '引擎：' + (S.det ? 'BarcodeDetector' : S.jq ? 'jsQR' : '不可用（联网刷新）');
+  render();
+})();
+
+async function decode(c) {
+  const out = [];
+  if (S.det) {
+    try { (await S.det.detect(c)).forEach(r => r.rawValue && out.push(r.rawValue)); } catch (e) {}
+  }
+  if (!out.length && S.jq) {
+    try {
+      const d = cx.getImageData(0, 0, c.width, c.height);
+      const r = jsQR(d.data, c.width, c.height, { inversionAttempts: 'attemptBoth' });
+      if (r && r.data) out.push(r.data);
+    } catch (e) {}
+  }
+  return out;
+}
+
+/* ---------- 解析 ---------- */
+function parse(raw) {
+  const t = (raw || '').trim(), f = [], low = t.toLowerCase();
+  let ty = '文本';
+  const put = (k, val) => val !== '' && val != null && f.push([k, String(val)]);
+
+  if (low.startsWith('wifi:')) {
+    ty = 'Wi-Fi 配网';
+    t.slice(5).split(';').forEach(s => {
+      if (!s.includes(':')) return;
+      const i = s.indexOf(':'), k = s.slice(0, i).toUpperCase(), val = s.slice(i + 1);
+      if (k === 'S') put('网络名称 SSID', val);
+      if (k === 'P') put('密码', val);
+      if (k === 'T') put('加密方式', val || 'nopass');
+      if (k === 'H') put('是否隐藏', val);
+    });
+    put('原始内容', t);
+  } else if (low.startsWith('begin:vcard')) {
+    ty = '名片 vCard';
+    t.split(/\r?\n/).forEach(l => {
+      const i = l.indexOf(':');
+      if (i < 0) return;
+      const k = l.slice(0, i).split(';')[0].toUpperCase(), val = l.slice(i + 1);
+      if (k === 'FN') put('姓名', val);
+      if (k === 'TEL') put('电话', val);
+      if (k === 'EMAIL') put('邮箱', val);
+      if (k === 'ORG') put('单位', val);
+      if (k === 'TITLE') put('职务', val);
+      if (k === 'ADR') put('地址', val.split(';').join(' ').trim());
+      if (k === 'URL') put('网址', val);
+    });
+    put('原始内容', t);
+  } else if (/^https?:\/\//i.test(t)) {
+    ty = '网页链接';
+    put('网址', t);
+    try { put('域名', new URL(t).host); } catch (e) {}
+  } else if (low.startsWith('mailto:')) {
+    ty = '邮件'; put('邮箱', t.slice(7).split('?')[0]); put('原始内容', t);
+  } else if (low.startsWith('tel:')) {
+    ty = '电话号码'; put('号码', t.slice(4));
+  } else if (low.startsWith('smsto:')) {
+    ty = '短信';
+    const b = t.slice(6), i = b.indexOf(':');
+    put('号码', i < 0 ? b : b.slice(0, i));
+    if (i > -1) put('内容', b.slice(i + 1));
+  } else if (low.startsWith('begin:vevent')) {
+    ty = '日程事件';
+    t.split(/\r?\n/).forEach(l => {
+      const i = l.indexOf(':');
+      if (i < 0) return;
+      const k = l.slice(0, i).split(';')[0].toUpperCase(), val = l.slice(i + 1);
+      if (k === 'SUMMARY') put('标题', val);
+      if (k === 'DTSTART') put('开始', val);
+      if (k === 'DTEND') put('结束', val);
+      if (k === 'LOCATION') put('地点', val);
+    });
+    put('原始内容', t);
+  } else {
+    ty = t.length > 60 ? '长文本' : '文本';
+    put('内容', t); put('字符数', t.length);
+  }
+  return { ty, f, raw: t };
+}
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function show(p) {
+  S.cur = p.raw;
+  $('#cur').innerHTML =
+    `<div class="badge">✓ 已识别 · ${esc(p.ty)}</div>` +
+    p.f.map(([k, val]) => `<div class="k">${esc(k)}</div><div class="val">${esc(val)}</div>`).join('') +
+    `<div style="display:flex;gap:7px;margin-top:9px">
+       <button id="cp" style="flex:1">复制内容</button>
+       ${/^https?:\/\//i.test(p.raw) ? '<button id="op" style="flex:1">打开链接</button>' : ''}
+     </div>`;
+  $('#cp').onclick = () => copy(p.raw);
+  const o = $('#op'); if (o) o.onclick = () => window.open(p.raw, '_blank', 'noopener');
+}
+
+function render() {
+  $('#hist').innerHTML = S.hist.map((it, i) =>
+    `<div class="it" data-i="${i}"><div class="t"><s>${esc(it.ty)}</s><span>${esc(it.time)}</span></div>
+     <div class="c">${esc(it.raw)}</div></div>`).join('');
+  $('#hist').querySelectorAll('.it').forEach(n =>
+    n.onclick = () => show(parse(S.hist[+n.dataset.i].raw)));
+  $('#cnt').textContent = S.hist.length + ' 条';
+}
+
+/* ---------- 命中 ---------- */
+function hit(raw) {
+  const now = Date.now();
+  if (now - (S.seen.get(raw) || 0) < 2500) return;
+  S.seen.set(raw, now);
+  S.hits++; $('#hits').textContent = S.hits;
+  const p = parse(raw);
+  S.hist.unshift({ raw, ty: p.ty, time: new Date().toLocaleTimeString('zh-CN', { hour12: false }) });
+  if (S.hist.length > 200) S.hist.pop();
+  show(p); render();
+  $('#flash').classList.add('on');
+  setTimeout(() => $('#flash').classList.remove('on'), 400);
+  if ($('#beep').checked) beep();
+}
+
+function beep() {
+  try {
+    const A = window.AudioContext || window.webkitAudioContext, a = new A();
+    const o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = 920;
+    g.gain.setValueAtTime(.0001, a.currentTime);
+    g.gain.exponentialRampToValueAtTime(.2, a.currentTime + .01);
+    g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .13);
+    o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .15);
+    setTimeout(() => a.close(), 400);
+  } catch (e) {}
+}
+
+/* ---------- 取帧 ---------- */
+function grab() {
+  const w = v.videoWidth, h = v.videoHeight;
+  if (!w) return null;
+  const r = parseFloat($('#reg').value);
+  const sw = Math.round(w * r), sh = Math.round(h * r);
+  const sx = Math.round((w - sw) / 2), sy = Math.round((h - sh) / 2);
+  const k = Math.min(1, 1600 / Math.max(sw, sh));
+  const cw = Math.max(1, Math.round(sw * k)), ch = Math.max(1, Math.round(sh * k));
+  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+  cx.filter = 'none';
+  cx.drawImage(v, sx, sy, sw, sh, 0, 0, cw, ch);
+  if ($('#sharp').checked) {
+    cx.save(); cx.globalAlpha = .65;
+    cx.filter = 'grayscale(1) contrast(1.6) brightness(1.08)';
+    cx.drawImage(cv, 0, 0); cx.restore(); cx.filter = 'none';
+  }
+  return cv;
+}
+
+async function tick() {
+  if (!S.run || S.busy || !$('#auto').checked) return;
+  const now = performance.now();
+  if (now - S.last < +$('#gap').value) return;
+  S.last = now;
+  S.busy = 1;
+  try { const c = grab(); if (c) (await decode(c)).forEach(hit); } catch (e) {}
+  S.busy = 0;
+}
+
+function onFrame(now) {
+  if (!S.run) return;
+  S.fc++;
+  if (!S.t0) S.t0 = now;
+  if (now - S.t0 >= 1000) {
+    S.fps = Math.round(S.fc * 1000 / (now - S.t0)); S.fc = 0; S.t0 = now;
+    $('#fps').textContent = S.fps;
+    info();
+  }
+  tick();
+  v.requestVideoFrameCallback(onFrame);
+}
+
+function info() {
+  if (!S.run) return;
+  const s = Math.floor((Date.now() - S.start) / 1000);
+  $('#inf').innerHTML = `画面 ${v.videoWidth}×${v.videoHeight}<br>同步 ${$('#fps').textContent} fps<br>
+    时长 ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/* ---------- 控制 ---------- */
+async function start() {
+  if (!S.det && !S.jq) return toast('解码引擎未就绪，联网后刷新');
+  try {
+    const s = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 30, max: 30 }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+    });
+    v.srcObject = s;
+    await v.play().catch(() => {});
+    S.run = 1; S.hits = 0; S.fc = 0; S.t0 = 0; S.start = Date.now();
+    $('#hits').textContent = '0';
+    $('#stt').textContent = '实时同步中';
+    $('#go').disabled = 1; $('#stop').disabled = 0;
+    $('#ph').style.display = 'none';
+    $('#live').style.display = 'flex';
+    $('#inf').style.display = 'block';
+    info();
+    v.onresize = info;
+    s.getVideoTracks()[0].addEventListener('ended', stop);
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(onFrame);
+    else setInterval(tick, 120);
+    toast('已开始实时同步');
+  } catch (e) {
+    const n = e && e.name;
+    toast(n === 'NotAllowedError' ? '已取消屏幕共享'
+      : n === 'NotSupportedError' ? '当前浏览器不支持屏幕采集，请用 Chrome / Edge'
+      : '启动失败：' + (e.message || n));
+  }
+}
+
+function stop() {
+  S.run = 0;
+  if (v.srcObject) v.srcObject.getTracks().forEach(t => t.stop());
+  v.srcObject = null; v.onresize = null;
+  $('#stt').textContent = '已停止';
+  $('#fps').textContent = '0';
+  $('#go').disabled = 0; $('#stop').disabled = 1;
+  $('#ph').style.display = 'flex';
+  $('#live').style.display = 'none';
+  $('#inf').style.display = 'none';
+}
+
+async function snap() {
+  if (!v.videoWidth) return toast('请先开始采集');
+  const c = grab(), r = await decode(c);
+  if (!r.length) toast('这一帧没识别到二维码');
+  r.forEach(hit);
+}
+
+async function fromFile(f) {
+  try {
+    const b = await createImageBitmap(f);
+    const k = Math.min(1, 1600 / Math.max(b.width, b.height));
+    cv.width = Math.round(b.width * k); cv.height = Math.round(b.height * k);
+    cx.filter = 'none'; cx.drawImage(b, 0, 0, cv.width, cv.height);
+    const r = await decode(cv);
+    if (!r.length) return toast('图片中未识别到二维码');
+    r.forEach(hit); toast('识别到 ' + r.length + ' 个二维码');
+  } catch (e) { toast('图片读取失败'); }
+}
+
+async function copy(t) {
+  try { await navigator.clipboard.writeText(t); toast('已复制'); }
+  catch (e) {
+    const a = document.createElement('textarea');
+    a.value = t; document.body.appendChild(a); a.select();
+    document.execCommand('copy'); a.remove(); toast('已复制');
+  }
+}
+
+let tm;
+function toast(m) {
+  const t = $('#toast');
+  t.textContent = m; t.classList.add('on');
+  clearTimeout(tm); tm = setTimeout(() => t.classList.remove('on'), 2000);
+}
+
+/* ---------- 绑定 ---------- */
+$('#go').onclick = start;
+$('#stop').onclick = stop;
+$('#snap').onclick = snap;
+$('#up').onclick = () => $('#file').click();
+$('#file').onchange = e => { const f = e.target.files[0]; if (f) fromFile(f); e.target.value = ''; };
+$('#full').onclick = () => {
+  const b = $('#left');
+  document.fullscreenElement ? document.exitFullscreen() : b.requestFullscreen && b.requestFullscreen();
+};
+$('#clr').onclick = () => {
+  S.hist = []; S.seen.clear(); S.hits = 0;
+  $('#hits').textContent = '0';
+  $('#cur').innerHTML = '<div class="tip">暂无识别结果<br>识别成功后此处显示内容与解析字段</div>';
+  render(); toast('已清空');
+};
+$('#exp').onclick = () => {
+  if (!S.hist.length) return toast('还没有记录');
+  const data = S.hist.map(i => ({ 时间: i.time, 类型: i.ty, 内容: i.raw, 解析: parse(i.raw).f }));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  a.download = '二维码识别记录_' + Date.now() + '.json';
+  a.click(); toast('已导出 ' + data.length + ' 条');
+};
+window.addEventListener('paste', e => {
+  for (const i of e.clipboardData.items)
+    if (i.type.startsWith('image')) { fromFile(i.getAsFile()); e.preventDefault(); break; }
+});
+render();
+</script>
+</body>
+</html>
