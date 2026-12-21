@@ -89,6 +89,19 @@
   .panel-foot button{flex:1;justify-content:center;font-size:12px;padding:6px;}
   .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:#152741;border:1px solid #2c4570;color:var(--txt);padding:9px 16px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:99;box-shadow:0 8px 30px rgba(0,0,0,.45);}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+  .modal-mask{position:fixed;inset:0;background:rgba(3,7,14,.74);z-index:80;display:flex;align-items:center;justify-content:center;padding:24px;}
+  .modal{width:min(880px,92vw);max-height:80vh;background:#101b2e;border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;}
+  .modal-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line);}
+  .modal-head h3{margin:0;font-size:15px;}
+  .modal-grid{flex:1;overflow:auto;padding:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;}
+  .src-group{grid-column:1/-1;font-size:11px;color:var(--dim);letter-spacing:.6px;margin-top:2px;}
+  .src-card{border:1px solid var(--line);border-radius:10px;background:#0d1729;overflow:hidden;cursor:pointer;transition:.15s;}
+  .src-card:hover{border-color:var(--accent);transform:translateY(-2px);}
+  .src-card img{width:100%;height:120px;object-fit:cover;background:#05080f;display:block;}
+  .src-card .meta{padding:9px 11px;}
+  .src-card .nm{font-size:12.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .src-card .tp{font-size:10.5px;color:var(--dim);margin-top:3px;}
+  .modal-foot{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px;}
   ::-webkit-scrollbar{width:7px;height:7px;}
   ::-webkit-scrollbar-thumb{background:#25395a;border-radius:6px;}
   ::-webkit-scrollbar-track{background:transparent;}
@@ -117,7 +130,7 @@
       <div class="liveinfo" id="liveInfo"></div>
       <div class="placeholder" id="placeholder">
         <div class="big">🖥️</div>
-        <p><b>点右上角「开始采集」</b><br />弹窗里选「整个屏幕」或指定窗口；识别到二维码时，画面上会直接框出位置：绿框＝已扫描，红框＝未扫描，右侧给出解读。</p>
+        <p><b>点右上角「开始采集」</b><br />在弹窗里选择要共享的屏幕或窗口；识别到二维码时，画面上会直接框出位置：绿框＝已扫描，红框＝未扫描，右侧给出解读。</p>
         <p style="font-size:12px;color:#5f7291">需用 Chrome / Edge 打开；停止共享可在浏览器底部分享条上点「停止共享」。</p>
       </div>
       <div class="scanbar">
@@ -155,6 +168,18 @@
       <div class="panel-foot"><button id="btnClear">清空</button><button id="btnExport">导出记录</button></div>
     </aside>
   </main>
+</div>
+<div class="modal-mask" id="sourceMask" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <h3>选择要共享的屏幕或窗口</h3>
+      <button id="pickerClose" class="danger" title="关闭">✕</button>
+    </div>
+    <div class="modal-grid" id="pickerGrid"></div>
+    <div class="modal-foot">
+      <button id="pickerCancel">取消</button>
+    </div>
+  </div>
 </div>
 <div class="toast" id="toast"></div>
 <script src="https://fastly.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
@@ -487,10 +512,48 @@ function updateLiveInfo(){
   const mm = String(Math.floor(sec / 60)).padStart(2, '0'); const ss = String(sec % 60).padStart(2, '0');
   el('liveInfo').innerHTML = `画面 ${vw}×${vh}<br>同步 ${el('statFps').textContent} fps<br>时长 ${mm}:${ss}`;
 }
+let pickerResolve = null;
+function cardHtml(s){
+  return `<div class="src-card" data-id="${escapeHtml(s.id)}"><img src="${s.thumbnail || ''}" alt="" /><div class="meta"><div class="nm">${escapeHtml(s.name)}</div><div class="tp">${s.type === 'screen' ? '屏幕' : '窗口'}</div></div></div>`;
+}
+function closePicker(){ el('sourceMask').hidden = true; }
+function showSourcePicker(sources){
+  return new Promise(resolve => {
+    pickerResolve = resolve;
+    const grid = el('pickerGrid');
+    const screens = sources.filter(s => s.type === 'screen');
+    const wins = sources.filter(s => s.type === 'window');
+    const group = (a, l) => a.length ? `<div class="src-group">${l}</div>` : '';
+    grid.innerHTML = group(screens, '屏幕') + screens.map(cardHtml).join('') + group(wins, '窗口') + wins.map(cardHtml).join('');
+    grid.querySelectorAll('.src-card').forEach(node => {
+      node.onclick = () => {
+        const s = sources.find(x => x.id === node.dataset.id);
+        closePicker();
+        const r = pickerResolve; pickerResolve = null; r(s || null);
+      };
+    });
+    el('sourceMask').hidden = false;
+  });
+}
+function cancelPicker(){
+  closePicker();
+  if(pickerResolve){ const r = pickerResolve; pickerResolve = null; r(null); }
+}
+el('pickerCancel').onclick = cancelPicker;
+el('pickerClose').onclick = cancelPicker;
 async function startCapture(){
   if(!state.detector && !state.jsqrReady){ toast('解码引擎未就绪，请联网后刷新页面'); return; }
   try{
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video:{ frameRate:{ ideal:30, max:30 }, width:{ ideal:1920 }, height:{ ideal:1080 } }, audio:false });
+    let stream;
+    if(window.electronAPI && window.electronAPI.getSources){
+      const sources = await window.electronAPI.getSources();
+      if(!sources || !sources.length) throw new Error('未找到可采集的屏幕或窗口');
+      const src = await showSourcePicker(sources);
+      if(!src){ toast('已取消选择'); return; }
+      stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ mandatory:{ chromeMediaSource:'desktop', chromeMediaSourceId: src.id } } });
+    }else{
+      stream = await navigator.mediaDevices.getDisplayMedia({ video:{ frameRate:{ ideal:30, max:30 }, width:{ ideal:1920 }, height:{ ideal:1080 } }, audio:false });
+    }
     state.stream = stream; video.srcObject = stream; await video.play().catch(() => {});
     state.running = true; state.hits = 0; state.frameCount = 0; state.fpsTimer = 0; state.detected.clear(); state.startTime = Date.now();
     el('statHits').textContent = '0'; el('statState').textContent = '实时同步中';
