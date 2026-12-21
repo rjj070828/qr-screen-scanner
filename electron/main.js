@@ -54,30 +54,34 @@ app.whenReady().then(() => {
     }
   });
 
-  // 向页面提供可采集的屏幕列表（仅主屏，作为取流失败时的兜底）
+  // 向页面提供可采集的来源列表：整个屏幕 + 已打开的桌面窗口（作为选择弹窗数据源）
   ipcMain.handle('desktop-sources', async () => {
+    const delay = (ms) => new Promise(r => setTimeout(r, ms));
     const collect = () => desktopCapturer.getSources({
-      types: ['screen'],
+      types: ['screen', 'window'],
       thumbnailSize: { width: 320, height: 200 }
     });
 
-    // 首次调用时缩略图可能尚未就绪：最多重试 3 次，拿到名称齐全的来源集后再返回
+    // 首次调用时缩略图 / 名称可能尚未就绪：最多重试 3 次，拿到名称齐全的来源集后再返回
     let sources = [];
     for (let i = 0; i < 3; i++) {
       sources = await collect();
       const named = sources.filter(s => s.name && s.name.trim() !== '');
       if (named.length > 0) break;
-      if (i < 2) await new Promise(r => setTimeout(r, 300));
+      if (i < 2) await delay(300);
     }
 
     return sources
       .filter(s => s.name && s.name.trim() !== '')
-      .map(s => ({
-        id: s.id,
-        name: s.name,
-        type: 'screen',
-        thumbnail: s.thumbnail ? s.thumbnail.toDataURL() : ''
-      }));
+      .map(s => {
+        const kind = /^screen:/i.test(s.id) ? 'screen' : 'window';
+        return {
+          id: s.id,
+          name: s.name,
+          type: kind,
+          thumbnail: s.thumbnail ? s.thumbnail.toDataURL() : ''
+        };
+      });
   });
 
   createWindow();
