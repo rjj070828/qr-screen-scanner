@@ -38,10 +38,10 @@ app.whenReady().then(() => {
   });
 
   // Electron 不会自带浏览器那样的采集来源选择器：把 getDisplayMedia() 请求
-  // 接到 desktopCapturer，自动选取主屏（无可用来源时退回第一个窗口）
+  // 接到 desktopCapturer，自动选取主屏（仅屏幕，不含窗口）
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
     try {
-      const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
+      const sources = await desktopCapturer.getSources({ types: ['screen'] });
       const source = sources.find(s => /^screen|:screen/i.test(s.id)) || sources[0];
       if (source) {
         callback({ video: source, audio: false });
@@ -54,21 +54,19 @@ app.whenReady().then(() => {
     }
   });
 
-  // 向页面提供可采集的屏幕 / 窗口列表（含缩略图），由页面弹窗让用户选择
+  // 向页面提供可采集的屏幕列表（仅屏幕，不含窗口），由页面弹窗让用户选择
   ipcMain.handle('desktop-sources', async () => {
     const collect = () => desktopCapturer.getSources({
-      types: ['screen', 'window'],
+      types: ['screen'],
       thumbnailSize: { width: 320, height: 200 }
     });
 
-    // 首次调用时窗口枚举 / 缩略图可能尚未就绪：最多重试 3 次，拿到含屏幕且
-    // 名称齐全的来源集后再返回，避免弹窗出现空白卡片
+    // 首次调用时缩略图可能尚未就绪：最多重试 3 次，拿到名称齐全的来源集后再返回
     let sources = [];
     for (let i = 0; i < 3; i++) {
       sources = await collect();
       const named = sources.filter(s => s.name && s.name.trim() !== '');
-      const hasScreen = sources.some(s => /^screen|:screen/i.test(s.id));
-      if (named.length > 0 && hasScreen) break;
+      if (named.length > 0) break;
       if (i < 2) await new Promise(r => setTimeout(r, 300));
     }
 
@@ -77,7 +75,7 @@ app.whenReady().then(() => {
       .map(s => ({
         id: s.id,
         name: s.name,
-        type: /^screen|:screen/i.test(s.id) ? 'screen' : 'window',
+        type: 'screen',
         thumbnail: s.thumbnail ? s.thumbnail.toDataURL() : ''
       }));
   });
