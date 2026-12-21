@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, shell } = require('electron');
+const { app, BrowserWindow, session, shell, desktopCapturer } = require('electron');
 
 const isDev = !app.isPackaged;
 
@@ -33,6 +33,23 @@ app.whenReady().then(() => {
   // 授予屏幕采集 / 媒体 / 剪贴板读取权限，避免采集弹窗被拦截
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
     cb(['media', 'display-capture', 'clipboard-read'].includes(permission));
+  });
+
+  // Electron 不会自带浏览器那样的采集来源选择器：把 getDisplayMedia() 请求
+  // 接到 desktopCapturer，自动选取主屏（无可用来源时退回第一个窗口）
+  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
+      const source = sources.find(s => /^screen|:screen/i.test(s.id)) || sources[0];
+      if (source) {
+        callback({ video: source, audio: false });
+      } else {
+        callback({});
+      }
+    } catch (err) {
+      console.error('display media request failed:', err);
+      callback({});
+    }
   });
 
   createWindow();
