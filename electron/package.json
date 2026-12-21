@@ -2,6 +2,7 @@
   "name": "qr-screen-scanner-desktop",
   "version": "1.0.0",
   "description": "桌面二维码实时识别器（Electron 桌面版）",
+  "author": "rjj070828",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -24,7 +25,8 @@
       "target": [
         "nsis",
         "portable"
-      ]
+      ],
+      "signAndEditExecutable": false
     },
     "nsis": {
       "oneClick": false,
