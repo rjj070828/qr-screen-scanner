@@ -164,24 +164,6 @@
   }
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 
-  /* ===== 来源选择弹窗 ===== */
-  .modal-mask{position:fixed;inset:0;background:rgba(3,7,14,.74);z-index:80;display:flex;align-items:center;justify-content:center;padding:24px;}
-  .modal{width:min(880px,92vw);max-height:80vh;background:#101b2e;border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;}
-  .modal-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line);}
-  .modal-head h3{margin:0;font-size:15px;}
-  .modal-grid{flex:1;overflow:auto;padding:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;}
-  .src-group{grid-column:1/-1;font-size:11px;color:var(--dim);letter-spacing:.6px;margin-top:2px;}
-  .src-card{border:1px solid var(--line);border-radius:10px;background:#0d1729;overflow:hidden;cursor:pointer;transition:.15s;}
-  .src-card:hover{border-color:var(--accent);transform:translateY(-2px);}
-  .src-card img{width:100%;height:120px;object-fit:cover;background:#05080f;display:block;}
-  .src-card .meta{padding:9px 11px;}
-  .src-card .nm{font-size:12.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  .src-card .tp{font-size:10.5px;color:var(--dim);margin-top:3px;}
-  .src-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:12px;padding:36px 0;color:var(--dim);font-size:13px;}
-  .src-empty .retry{border:1px solid var(--line);background:#0d1729;color:var(--txt);border-radius:8px;padding:7px 18px;font-size:12.5px;cursor:pointer;}
-  .src-empty .retry:hover{border-color:var(--accent);}
-  .modal-foot{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px;}
-
   ::-webkit-scrollbar{width:7px;height:7px;}
   ::-webkit-scrollbar-thumb{background:#25395a;border-radius:6px;}
   ::-webkit-scrollbar-track{background:transparent;}
@@ -224,7 +206,7 @@
 
       <div class="placeholder" id="placeholder">
         <div class="big">🖥️</div>
-        <p><b>点右上角「开始采集」</b><br />在弹窗里选择要共享的屏幕；识别到二维码时，画面上会直接框出位置：绿框＝已扫描，红框＝未扫描，右侧给出解读。</p>
+        <p><b>点右上角「开始采集」</b><br />自动读取当前主屏画面；识别到二维码时，画面上会直接框出位置：绿框＝已扫描，红框＝未扫描，右侧给出解读。</p>
         <p style="font-size:12px;color:#5f7291">需用 Chrome / Edge 打开；停止共享可在浏览器底部分享条上点「停止共享」。</p>
       </div>
 
@@ -275,19 +257,6 @@
       </div>
     </aside>
   </main>
-</div>
-
-<div class="modal-mask" id="sourceMask" hidden>
-  <div class="modal">
-    <div class="modal-head">
-      <h3>选择要共享的屏幕</h3>
-      <button id="pickerClose" class="danger" title="关闭">✕</button>
-    </div>
-    <div class="modal-grid" id="pickerGrid"></div>
-    <div class="modal-foot">
-      <button id="pickerCancel">取消</button>
-    </div>
-  </div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -879,61 +848,6 @@ function updateLiveInfo(){
 /* ===================================================================
    开始 / 停止
    =================================================================== */
-let pickerResolve = null;
-
-const srcPlaceholder = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="100%" height="100%" fill="#05080f"/><text x="50%" y="50%" fill="#5f7291" font-size="14" text-anchor="middle">无缩略图</text></svg>'
-);
-
-function cardHtml(s, i){
-  const label = s.name || `屏幕 ${i + 1}`;
-  return `<div class="src-card" data-id="${escapeHtml(s.id)}">
-    <img src="${s.thumbnail || srcPlaceholder}" alt="" />
-    <div class="meta">
-      <div class="nm">${escapeHtml(label)}</div>
-      <div class="tp">屏幕</div>
-    </div>
-  </div>`;
-}
-
-function closePicker(){ el('sourceMask').hidden = true; }
-
-function renderPicker(sources){
-  const grid = el('pickerGrid');
-  const screens = (sources || []).filter(s => s.type === 'screen');
-  if(!screens.length){
-    grid.innerHTML = `<div class="src-empty">未检测到可用的屏幕<button id="pickerRetry" class="retry">重试</button></div>`;
-    el('pickerRetry').onclick = () => { if(window.electronAPI && window.electronAPI.getSources){ window.electronAPI.getSources().then(renderPicker); } };
-    return;
-  }
-  const group = `<div class="src-group">屏幕</div>`;
-  grid.innerHTML = group + screens.map((s,i)=>cardHtml(s,i)).join('');
-  grid.querySelectorAll('.src-card').forEach(node => {
-    node.onclick = () => {
-      const s = screens.find(x => x.id === node.dataset.id);
-      closePicker();
-      const r = pickerResolve; pickerResolve = null;
-      r(s || null);
-    };
-  });
-}
-
-function showSourcePicker(sources){
-  return new Promise(resolve => {
-    pickerResolve = resolve;
-    renderPicker(sources);
-    el('sourceMask').hidden = false;
-  });
-}
-
-function cancelPicker(){
-  closePicker();
-  if(pickerResolve){ const r = pickerResolve; pickerResolve = null; r(null); }
-}
-
-el('pickerCancel').onclick = cancelPicker;
-el('pickerClose').onclick = cancelPicker;
-
 async function startCapture(){
   if(!state.detector && !state.jsqrReady){
     toast('解码引擎未就绪，请联网后刷新页面');
@@ -941,15 +855,24 @@ async function startCapture(){
   }
   try{
     let stream;
-    if(window.electronAPI && window.electronAPI.getSources){
-      // Electron：先弹出屏幕选择框，选定屏幕后用 desktopCapturer 取流
-      const sources = await window.electronAPI.getSources();
-      const src = await showSourcePicker(sources);
-      if(!src){ toast('已取消选择'); return; }
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio:false,
-        video:{ mandatory:{ chromeMediaSource:'desktop', chromeMediaSourceId: src.id } }
-      });
+    const isElectron = !!(window.electronAPI && window.electronAPI.isElectron);
+    if(isElectron){
+      // Electron：主进程 setDisplayMediaRequestHandler 自动回退到主屏，无需弹窗选择
+      try{
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video:{ frameRate:{ ideal:30, max:30 }, width:{ ideal:1920 }, height:{ ideal:1080 } },
+          audio:false
+        });
+      }catch(err){
+        // 兜底：静默取第一个可用屏幕，不再弹出选择框
+        const sources = await window.electronAPI.getSources();
+        const src = sources && sources[0];
+        if(!src) throw new Error('未检测到可用屏幕');
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio:false,
+          video:{ mandatory:{ chromeMediaSource:'desktop', chromeMediaSourceId: src.id } }
+        });
+      }
     }else{
       // 普通浏览器：走系统自带的屏幕采集选择器
       stream = await navigator.mediaDevices.getDisplayMedia({
