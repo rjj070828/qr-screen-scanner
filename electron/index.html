@@ -228,6 +228,7 @@
         </select>
         <label class="switch"><input type="checkbox" id="chkSharp" /><span>锐化</span></label>
         <label class="switch"><input type="checkbox" id="chkBeep" checked /><span>提示音</span></label>
+        <label class="switch"><input type="checkbox" id="chkVoice" checked /><span>语音播报</span></label>
         <span class="legend"><i class="lg" style="background:#2fd18b"></i>已扫描</span>
         <span class="legend"><i class="lg" style="background:#ff6b6b"></i>未扫描</span>
         <button id="btnSnap" style="padding:4px 10px;font-size:12px">抓一帧</button>
@@ -610,6 +611,29 @@ function onCode(raw, parsed){
   flash.classList.add('active');
   setTimeout(() => flash.classList.remove('active'), 420);
   if(el('chkBeep').checked) beep();
+  if(el('chkVoice').checked) announceRole(parsed.type);
+}
+
+/* 语音播报身份（同一身份 1.5 秒内不重复播报） */
+const voiceCooldown = new Map();
+function announceRole(roleName){
+  const roleNames = Object.values(ROLE_MAP);
+  if(!roleName || !roleNames.includes(roleName)) return;
+  if(!('speechSynthesis' in window)) return;
+  const now = Date.now();
+  const last = voiceCooldown.get(roleName) || 0;
+  if(now - last < 1500) return;
+  voiceCooldown.set(roleName, now);
+
+  try{
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(roleName);
+    u.lang = 'zh-CN';
+    u.rate = 1; u.pitch = 1; u.volume = 1;
+    const zhVoice = window.speechSynthesis.getVoices().find(v => /zh|中文|Chinese/i.test(v.lang) || /zh/i.test(v.lang));
+    if(zhVoice) u.voice = zhVoice;
+    window.speechSynthesis.speak(u);
+  }catch(e){}
 }
 
 function beep(){
@@ -940,6 +964,7 @@ async function startCapture(){
 
 function stopCapture(){
   state.running = false;
+  if('speechSynthesis' in window) window.speechSynthesis.cancel();
   if(state.rvfcId && video.cancelVideoFrameCallback){
     try{ video.cancelVideoFrameCallback(state.rvfcId); }catch(e){}
   }
