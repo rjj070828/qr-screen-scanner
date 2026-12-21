@@ -18,6 +18,7 @@
     "productName": "二维码实时识别器",
     "files": [
       "main.js",
+      "preload.js",
       "index.html",
       "README.md"
     ],
