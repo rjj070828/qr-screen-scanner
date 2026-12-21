@@ -1,0 +1,34 @@
+{
+  "name": "qr-screen-scanner-desktop",
+  "version": "1.0.0",
+  "description": "桌面二维码实时识别器（Electron 桌面版）",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win",
+    "build:portable": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^31.7.6",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.rjj070828.qrscanner",
+    "productName": "二维码实时识别器",
+    "files": [
+      "main.js",
+      "index.html",
+      "README.md"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}
