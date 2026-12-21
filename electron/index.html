@@ -297,6 +297,11 @@ const canvas = document.createElement('canvas');
 const ctx = canvas.getContext('2d', { willReadFrequently:true });
 let jsQRFn = null;
 
+// 身份映射表：key 为网址内 c= 编号，value 为要显示的身份名称（后续新增身份在此追加即可）
+const ROLE_MAP = {
+  'yYaXV3': '平民'
+};
+
 /* ===================================================================
    解码引擎
    =================================================================== */
@@ -411,6 +416,10 @@ function parseContent(raw){
   let type = '文本';
   const push = (k, v) => { if(v !== undefined && v !== null && String(v) !== '') fields.push([k, String(v)]); };
 
+  // 提取网址内 c= 编号，查身份映射表
+  const roleCode = (text.match(/[?&]c=([^&]+)/i) || [])[1];
+  const roleName = roleCode ? ROLE_MAP[decodeURIComponent(roleCode)] : null;
+
   if(/^WIFI:/i.test(text)){
     type = 'Wi-Fi 配网';
     text.replace(/^WIFI:/i, '').split(';').forEach(seg => {
@@ -440,11 +449,18 @@ function parseContent(raw){
     push('原始内容', text);
   }
   else if(/^https?:\/\//i.test(text)){
-    type = '网页链接';
     let host = '';
     try{ host = new URL(text).host; }catch(e){}
-    push('网址', text);
-    if(host) push('域名', host);
+    if(roleName){
+      type = roleName;
+      push('身份', roleName);
+      push('网址', text);
+      if(host) push('域名', host);
+    }else{
+      type = '网页链接';
+      push('网址', text);
+      if(host) push('域名', host);
+    }
   }
   else if(/^mailto:/i.test(text)){
     type = '邮件';
@@ -481,7 +497,9 @@ function parseContent(raw){
     push('字符数', text.length);
   }
 
-  const explain = buildExplain(type);
+  const explain = roleName
+    ? `这张卡片的身份是「${roleName}」，扫码即代表该身份。`
+    : buildExplain(type);
   return { type, fields, raw:text, explain };
 }
 
