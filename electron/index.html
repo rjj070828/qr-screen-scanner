@@ -173,6 +173,48 @@
     .preview{border-right:none;border-bottom:1px solid var(--line);}
     aside{min-width:0;}
   }
+
+  /* ===== 来源选择弹窗（屏幕 / 窗口） ===== */
+  .picker-mask{
+    position:fixed;inset:0;z-index:100;display:none;
+    align-items:center;justify-content:center;padding:24px;
+    background:rgba(3,8,16,.72);backdrop-filter:blur(4px);
+  }
+  .picker-mask.open{display:flex;}
+  .picker{
+    width:100%;max-width:760px;max-height:82vh;display:flex;flex-direction:column;
+    background:#101b2e;border:1px solid var(--line);border-radius:14px;
+    box-shadow:0 20px 60px rgba(0,0,0,.55);overflow:hidden;
+  }
+  .picker-head{padding:16px 18px 10px;}
+  .picker-head h2{margin:0 0 4px;font-size:15px;}
+  .picker-head p{margin:0;font-size:12px;color:var(--dim);}
+  .picker-body{padding:6px 18px 12px;overflow:auto;}
+  .picker-group{margin-bottom:14px;}
+  .picker-group h3{margin:8px 0 10px;font-size:11px;color:var(--dim);letter-spacing:.6px;font-weight:600;}
+  .picker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;}
+  .src-card{
+    border:1px solid var(--line);border-radius:10px;background:#0d1729;
+    padding:8px;cursor:pointer;transition:.15s;
+  }
+  .src-card:hover{border-color:#35507a;}
+  .src-card.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}
+  .src-thumb{
+    width:100%;height:96px;border-radius:7px;background:#05080f;
+    display:flex;align-items:center;justify-content:center;overflow:hidden;
+  }
+  .src-thumb img{width:100%;height:100%;object-fit:cover;}
+  .src-thumb .ph{font-size:22px;opacity:.5;}
+  .src-name{
+    margin-top:7px;font-size:11.5px;color:#cddcf3;line-height:1.35;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .src-card.sel .src-name{color:#7cc4ff;}
+  .picker-empty{padding:26px 0;text-align:center;color:var(--dim);font-size:12.5px;}
+  .picker-foot{
+    display:flex;justify-content:flex-end;gap:10px;padding:12px 18px;
+    border-top:1px solid var(--line);
+  }
 </style>
 </head>
 <body>
@@ -261,6 +303,30 @@
 </div>
 
 <div class="toast" id="toast"></div>
+
+<div class="picker-mask" id="pickerMask">
+  <div class="picker">
+    <div class="picker-head">
+      <h2>选择要共享的内容</h2>
+      <p>选择整个屏幕，或某个正在运行的桌面窗口</p>
+    </div>
+    <div class="picker-body">
+      <div class="picker-group">
+        <h3>整个屏幕</h3>
+        <div class="picker-grid" id="pickerScreens"></div>
+      </div>
+      <div class="picker-group">
+        <h3>窗口</h3>
+        <div class="picker-grid" id="pickerWindows"></div>
+      </div>
+      <div class="picker-empty" id="pickerEmpty">正在列出可用来源…</div>
+    </div>
+    <div class="picker-foot">
+      <button id="pickerCancel">取消</button>
+      <button id="pickerOk" class="primary" disabled>开始采集</button>
+    </div>
+  </div>
+</div>
 
 <script src="https://fastly.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 
@@ -888,6 +954,67 @@ function updateLiveInfo(){
     `画面 ${vw}×${vh}<br>同步 ${el('statFps').textContent} fps<br>时长 ${mm}:${ss}`;
 }
 
+/* ===== 来源选择弹窗：屏幕 / 桌面窗口 ===== */
+let pickerResolve = null;
+let pickerSelected = null;
+
+function renderSrcCard(container, src){
+  const card = document.createElement('div');
+  card.className = 'src-card';
+  const thumb = src.thumbnail
+    ? `<img src="${src.thumbnail}" alt="">`
+    : `<div class="ph">🗔</div>`;
+  card.innerHTML = `<div class="src-thumb">${thumb}</div>
+    <div class="src-name" title="${escapeHtml(src.name)}">${escapeHtml(src.name)}</div>`;
+  card.onclick = () => {
+    container.querySelectorAll('.src-card').forEach(c => c.classList.remove('sel'));
+    card.classList.add('sel');
+    pickerSelected = src;
+    el('pickerOk').disabled = false;
+  };
+  container.appendChild(card);
+}
+
+function openPicker(){
+  return new Promise((resolve) => {
+    pickerResolve = resolve;
+    pickerSelected = null;
+    const mask = el('pickerMask');
+    const scr = el('pickerScreens');
+    const winBox = el('pickerWindows');
+    const empty = el('pickerEmpty');
+    const ok = el('pickerOk');
+    scr.innerHTML = ''; winBox.innerHTML = '';
+    empty.style.display = 'block';
+    empty.textContent = '正在列出可用来源…';
+    ok.disabled = true;
+    mask.classList.add('open');
+
+    (async () => {
+      let sources = [];
+      try{ sources = (await window.electronAPI.getSources()) || []; }catch(e){ sources = []; }
+      empty.style.display = 'none';
+      const screens = sources.filter(s => s.type === 'screen');
+      const windows = sources.filter(s => s.type !== 'screen');
+      if(!screens.length && !windows.length){
+        empty.style.display = 'block';
+        empty.textContent = '未检测到可用屏幕或窗口，请确认有正在运行的窗口';
+        return;
+      }
+      screens.forEach(s => renderSrcCard(scr, s));
+      windows.forEach(s => renderSrcCard(winBox, s));
+    })();
+  });
+}
+
+function closePicker(){
+  el('pickerMask').classList.remove('open');
+  if(pickerResolve){
+    const r = pickerResolve; pickerResolve = null;
+    r(pickerSelected);
+  }
+}
+
 /* ===================================================================
    开始 / 停止
    =================================================================== */
@@ -900,20 +1027,19 @@ async function startCapture(){
     let stream;
     const isElectron = !!(window.electronAPI && window.electronAPI.isElectron);
     if(isElectron){
-      // Electron：主进程 setDisplayMediaRequestHandler 自动回退到主屏，无需弹窗选择
+      // Electron：弹出来源选择弹窗，可选整个屏幕或某个桌面窗口
+      const src = await openPicker();
+      if(!src){ toast('已取消选择'); return; }
       try{
-        stream = await navigator.mediaDevices.getDisplayMedia({
-          video:{ frameRate:{ ideal:30, max:30 }, width:{ ideal:1920 }, height:{ ideal:1080 } },
-          audio:false
-        });
-      }catch(err){
-        // 兜底：静默取第一个可用屏幕，不再弹出选择框
-        const sources = await window.electronAPI.getSources();
-        const src = sources && sources[0];
-        if(!src) throw new Error('未检测到可用屏幕');
         stream = await navigator.mediaDevices.getUserMedia({
           audio:false,
           video:{ mandatory:{ chromeMediaSource:'desktop', chromeMediaSourceId: src.id } }
+        });
+      }catch(err){
+        // 兜底：走 getDisplayMedia，主进程自动回退主屏
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video:{ frameRate:{ ideal:30, max:30 }, width:{ ideal:1920 }, height:{ ideal:1080 } },
+          audio:false
         });
       }
     }else{
@@ -1046,6 +1172,8 @@ function toast(msg){
    事件
    =================================================================== */
 el('btnStart').onclick = startCapture;
+el('pickerCancel').onclick = () => { pickerSelected = null; closePicker(); };
+el('pickerOk').onclick = () => closePicker();
 el('btnStop').onclick = stopCapture;
 el('btnSnap').onclick = snapOnce;
 el('btnPick').onclick = () => el('fileInput').click();
