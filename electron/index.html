@@ -224,7 +224,7 @@
 
       <div class="placeholder" id="placeholder">
         <div class="big">🖥️</div>
-        <p><b>点右上角「开始采集」</b><br />在弹窗里选择要共享的屏幕或窗口；识别到二维码时，画面上会直接框出位置：绿框＝已扫描，红框＝未扫描，右侧给出解读。</p>
+        <p><b>点右上角「开始采集」</b><br />在弹窗里选择要共享的屏幕；识别到二维码时，画面上会直接框出位置：绿框＝已扫描，红框＝未扫描，右侧给出解读。</p>
         <p style="font-size:12px;color:#5f7291">需用 Chrome / Edge 打开；停止共享可在浏览器底部分享条上点「停止共享」。</p>
       </div>
 
@@ -280,7 +280,7 @@
 <div class="modal-mask" id="sourceMask" hidden>
   <div class="modal">
     <div class="modal-head">
-      <h3>选择要共享的屏幕或窗口</h3>
+      <h3>选择要共享的屏幕</h3>
       <button id="pickerClose" class="danger" title="关闭">✕</button>
     </div>
     <div class="modal-grid" id="pickerGrid"></div>
@@ -886,12 +886,12 @@ const srcPlaceholder = 'data:image/svg+xml;utf8,' + encodeURIComponent(
 );
 
 function cardHtml(s, i){
-  const label = s.name || (s.type === 'screen' ? `屏幕 ${i + 1}` : `窗口 ${i + 1}`);
+  const label = s.name || `屏幕 ${i + 1}`;
   return `<div class="src-card" data-id="${escapeHtml(s.id)}">
     <img src="${s.thumbnail || srcPlaceholder}" alt="" />
     <div class="meta">
       <div class="nm">${escapeHtml(label)}</div>
-      <div class="tp">${s.type === 'screen' ? '屏幕' : '窗口'}</div>
+      <div class="tp">屏幕</div>
     </div>
   </div>`;
 }
@@ -900,20 +900,17 @@ function closePicker(){ el('sourceMask').hidden = true; }
 
 function renderPicker(sources){
   const grid = el('pickerGrid');
-  if(!sources || !sources.length){
-    grid.innerHTML = `<div class="src-empty">未检测到可用的屏幕或窗口<button id="pickerRetry" class="retry">重试</button></div>`;
+  const screens = (sources || []).filter(s => s.type === 'screen');
+  if(!screens.length){
+    grid.innerHTML = `<div class="src-empty">未检测到可用的屏幕<button id="pickerRetry" class="retry">重试</button></div>`;
     el('pickerRetry').onclick = () => { if(window.electronAPI && window.electronAPI.getSources){ window.electronAPI.getSources().then(renderPicker); } };
     return;
   }
-  const screens = sources.filter(s => s.type === 'screen');
-  const wins = sources.filter(s => s.type === 'window');
-  const group = (arr, label) => arr.length
-    ? `<div class="src-group">${label}</div>` : '';
-  grid.innerHTML = group(screens, '屏幕') + screens.map((s,i)=>cardHtml(s,i)).join('')
-    + group(wins, '窗口') + wins.map((s,i)=>cardHtml(s, screens.length + i)).join('');
+  const group = `<div class="src-group">屏幕</div>`;
+  grid.innerHTML = group + screens.map((s,i)=>cardHtml(s,i)).join('');
   grid.querySelectorAll('.src-card').forEach(node => {
     node.onclick = () => {
-      const s = sources.find(x => x.id === node.dataset.id);
+      const s = screens.find(x => x.id === node.dataset.id);
       closePicker();
       const r = pickerResolve; pickerResolve = null;
       r(s || null);
@@ -945,7 +942,7 @@ async function startCapture(){
   try{
     let stream;
     if(window.electronAPI && window.electronAPI.getSources){
-      // Electron：先弹出来源选择框，选定屏幕 / 窗口后用 desktopCapturer 取流
+      // Electron：先弹出屏幕选择框，选定屏幕后用 desktopCapturer 取流
       const sources = await window.electronAPI.getSources();
       const src = await showSourcePicker(sources);
       if(!src){ toast('已取消选择'); return; }
