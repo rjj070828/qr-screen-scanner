@@ -54,7 +54,7 @@ app.whenReady().then(() => {
     }
   });
 
-  // 向页面提供可采集的屏幕列表（仅屏幕，不含窗口），由页面弹窗让用户选择
+  // 向页面提供可采集的屏幕列表（仅主屏，作为取流失败时的兜底）
   ipcMain.handle('desktop-sources', async () => {
     const collect = () => desktopCapturer.getSources({
       types: ['screen'],
