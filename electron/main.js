@@ -1,4 +1,5 @@
-const { app, BrowserWindow, session, shell, desktopCapturer } = require('electron');
+const { app, BrowserWindow, session, shell, desktopCapturer, ipcMain } = require('electron');
+const path = require('path');
 
 const isDev = !app.isPackaged;
 
@@ -14,7 +15,8 @@ function createWindow () {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
-      autoplayPolicy: 'no-user-gesture-required'
+      autoplayPolicy: 'no-user-gesture-required',
+      preload: path.join(__dirname, 'preload.js')
     }
   });
 
@@ -35,8 +37,7 @@ app.whenReady().then(() => {
     cb(['media', 'display-capture', 'clipboard-read'].includes(permission));
   });
 
-  // Electron 不会自带浏览器那样的采集来源选择器：把 getDisplayMedia() 请求
-  // 接到 desktopCapturer，自动选取主屏（无可用来源时退回第一个窗口）
+  // 回退：把 getDisplayMedia() 请求接到 desktopCapturer，自动选取主屏
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
     try {
       const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
@@ -50,6 +51,22 @@ app.whenReady().then(() => {
       console.error('display media request failed:', err);
       callback({});
     }
+  });
+
+  // 向页面提供可采集的屏幕 / 窗口列表（含缩略图），由页面弹窗让用户选择
+  ipcMain.handle('desktop-sources', async () => {
+    const sources = await desktopCapturer.getSources({
+      types: ['screen', 'window'],
+      thumbnailSize: { width: 320, height: 200 }
+    });
+    return sources
+      .filter(s => s.name && s.name.trim() !== '')
+      .map(s => ({
+        id: s.id,
+        name: s.name,
+        type: /^screen|:screen/i.test(s.id) ? 'screen' : 'window',
+        thumbnail: s.thumbnail ? s.thumbnail.toDataURL() : ''
+      }));
   });
 
   createWindow();
