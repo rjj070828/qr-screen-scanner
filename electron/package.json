@@ -1,13 +1,14 @@
 {
   "name": "qr-screen-scanner-desktop",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "description": "桌面二维码实时识别器（Electron 桌面版）",
   "author": "rjj070828",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win",
-    "build:portable": "electron-builder --win portable"
+    "bump": "node bump.js",
+    "build": "node bump.js && electron-builder --win",
+    "build:portable": "node bump.js && electron-builder --win portable"
   },
   "devDependencies": {
     "electron": "^31.7.6",

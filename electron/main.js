@@ -9,7 +9,7 @@ function createWindow () {
     height: 860,
     minWidth: 960,
     minHeight: 600,
-    title: '桌面二维码实时识别器',
+    title: `桌面二维码实时识别器 v${app.getVersion()}`,
     backgroundColor: '#0b1220',
     webPreferences: {
       contextIsolation: true,
@@ -53,6 +53,9 @@ app.whenReady().then(() => {
       callback({});
     }
   });
+
+  // 向页面提供当前应用版本号
+  ipcMain.handle('app-version', () => app.getVersion());
 
   // 向页面提供可采集的来源列表：整个屏幕 + 已打开的桌面窗口（作为选择弹窗数据源）
   ipcMain.handle('desktop-sources', async () => {
